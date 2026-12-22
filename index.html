@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Bunny Genotypes</title>
-<meta name="claude:search" content="A Christmas-themed genetics game where students work out the genotypes of two parent rabbits from the traits shown by their eight offspring. One gene is active per round: coat color, ear shape, or fur length. Students reveal the litter, pick a genotype for each parent, earn 10 points for a correct cross and lose 1 point for a miss, and reach a snowy bunny garden at 100 points. Also known as a Punnett square or Mendelian inheritance practice activity.">
+<meta name="claude:search" content="A Christmas-themed genetics game where students work out the genotypes of two parent rabbits from the traits shown by their eight offspring. One gene is active per round: coat color, ear shape, or fur length. Students reveal the litter, pick a genotype for each parent, earn 10 points for a correct cross and lose 5 points for a miss, and reach a snowy bunny garden at 100 points. Also known as a Punnett square or Mendelian inheritance practice activity.">
 
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -165,7 +165,7 @@
     <div id="score">0 <span class="word">points</span></div>
     <div id="trait"></div>
     <div id="legend"></div>
-    <div id="prompt">Reveal the litter, then work out what each parent is hiding.</div>
+    <div id="prompt">What genes do the parents have?</div>
   </div>
 
   <button id="revealBtn">Reveal the Offspring.</button>
@@ -179,7 +179,7 @@
     <div id="feedback"></div>
     <button id="submitBtn" hidden>Submit Parents</button>
     <button id="nextBtn" hidden>Next Pair</button>
-    <button id="againBtn" hidden>Back to the Burrow</button>
+    <button id="againBtn" hidden>Play again</button>
   </div>
 </div>
 
@@ -273,8 +273,23 @@ function look(trait, isDom){
 }
 const isDomGeno = (t,g) => g.indexOf(t.D) !== -1;
 
+// every trait comes up once, in a mixed order, before any repeats
+let traitBag = [];
+function nextTrait(){
+  if(!traitBag.length){
+    traitBag = TRAITS.slice();
+    for(let i=traitBag.length-1;i>0;i--){
+      const j = Math.floor(Math.random()*(i+1));
+      const tmp = traitBag[i]; traitBag[i] = traitBag[j]; traitBag[j] = tmp;
+    }
+    // no back-to-back repeat when a new set starts
+    if(traitBag[traitBag.length-1] === S.trait) traitBag.unshift(traitBag.pop());
+  }
+  return traitBag.pop();
+}
+
 function makeRound(){
-  const t = rnd(TRAITS);
+  const t = nextTrait();
   const kind = rnd(PAIR_KINDS);
   const DD = t.D+t.D, Dr = t.D+t.r, rr = t.r+t.r;
   let genos;
@@ -310,14 +325,13 @@ function makeRound(){
 
 function explain(){
   const t = S.trait, D = t.D, r = t.r;
-  const recCount = S.kits.filter(k=>!k.isDom).length;
   if(S.kind === 'het-het')
-    return 'Both parents show '+t.dom+', yet '+recCount+' of the kits show '+t.rec+'. A '+t.rec+' kit is '+r+r+', so it took one '+r+' from each parent. Both parents are '+D+r+'.';
+    return 'Some of the babies have '+t.rec+', so both parents have to carry '+r+'.';
   if(S.kind === 'het-rec')
-    return 'The '+t.rec+' parent shows the recessive trait, so it is '+r+r+'. The '+t.dom+' parent produced '+recCount+' '+t.rec+' kits, so it carries a hidden '+r+' and is '+D+r+'.';
+    return 'Some of the babies have '+t.rec+', so the parent with '+t.dom+' has to carry '+r+'.';
   if(S.kind === 'dom-rec')
-    return 'The '+t.rec+' parent is '+r+r+', so every kit gets a '+r+' from it. All '+LITTER+' kits still show '+t.dom+', so the other parent handed out '+D+' every single time: it is '+D+D+'.';
-  return t.rec+' is recessive, so any rabbit showing it must be '+r+r+'. Both parents show '+t.rec+', so both are '+r+r+'.';
+    return 'None of the babies have '+t.rec+', so the parent with '+t.dom+' is '+D+D+'.';
+  return 'A bunny only gets '+t.rec+' when it is '+r+r+'.';
 }
 
 /* ---------- UI ---------- */
@@ -354,8 +368,8 @@ function paintUI(){
   el.feedback.textContent = '';
   el.feedback.className = '';
   el.prompt.textContent = revealed
-    ? 'Pick a genotype for each parent, then submit.'
-    : 'Reveal the litter, then work out what each parent is hiding.';
+    ? 'Pick the genes for each parent.'
+    : 'What genes do the parents have?';
   layout();
 }
 
@@ -391,19 +405,19 @@ el.submit.addEventListener('click', function(){
     setScore(S.score + 10);
     endRound();
     el.feedback.className = 'good';
-    el.feedback.textContent = 'Correct. ' + explain();
+    el.feedback.textContent = 'You got it! ' + explain();
     dropCarrots(30);
     if(S.score >= GOAL) openGarden();
   } else {
     S.attempts++;
-    setScore(S.score - 1);
+    setScore(S.score - 5);
     if(S.attempts >= 2){
       endRound();
       el.feedback.className = 'bad';
-      el.feedback.textContent = 'Off by one point. The parents were ' + S.parents[0].geno + ' and ' + S.parents[1].geno + '. ' + explain();
+      el.feedback.textContent = 'It was ' + S.parents[0].geno + ' and ' + S.parents[1].geno + '. ' + explain();
     } else {
       el.feedback.className = 'bad';
-      el.feedback.textContent = 'Off by one point. Count the kits showing ' + S.trait.rec + ' — a recessive kit needs one ' + S.trait.r + ' from each parent. One guess left.';
+      el.feedback.textContent = 'Not quite. How many babies have ' + S.trait.rec + '? Try one more time.';
     }
   }
   layout();
@@ -813,7 +827,7 @@ function openGarden(){
   el.reveal.hidden = true;
   el.left.classList.remove('on'); el.right.classList.remove('on');
   el.feedback.className = '';
-  el.feedback.textContent = 'Ten crosses solved. Click the snow to throw presents.';
+  el.feedback.textContent = 'Give them presents!';
   dropCarrots(45);
 }
 
@@ -1043,7 +1057,7 @@ function frame(now){
     const topY = L.py - 1.5*s;
     label('Parent '+(i+1), xs[i], topY - 20, Math.round(clamp(s*0.26,11,17)), '#F5F2EA', 700);
     const phen = isDomGeno(t,p.geno) ? t.dom : t.rec;
-    label(S.phase === 'ready' || S.phase === 'revealed' ? phen : phen + ' \u2014 ' + p.geno,
+    label(S.phase === 'ready' || S.phase === 'revealed' ? phen : phen + ', ' + p.geno,
           xs[i], topY - 4, Math.round(clamp(s*0.23,10,15)), '#9BA3AF', 400);
     bunny(xs[i], L.py, s, p.look);
   }
@@ -1063,7 +1077,7 @@ function frame(now){
       bunny(x, y, ks, S.kits[i].look);
     }
     const domN = S.kits.filter(k=>k.isDom).length;
-    label(LITTER+' offspring: '+domN+' '+t.dom+', '+(LITTER-domN)+' '+t.rec,
+    label(domN+' '+t.dom+', '+(LITTER-domN)+' '+t.rec,
           W/2, L.offBottom - 4, Math.round(clamp(W*0.026,12,17)), '#9BA3AF', 400);
   }
 
