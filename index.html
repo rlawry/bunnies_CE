@@ -1,0 +1,1084 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Bunny Genotypes</title>
+<meta name="claude:search" content="A Christmas-themed genetics game where students work out the genotypes of two parent rabbits from the traits shown by their eight offspring. One gene is active per round: coat color, ear shape, or fur length. Students reveal the litter, pick a genotype for each parent, earn 10 points for a correct cross and lose 1 point for a miss, and reach a snowy bunny garden at 100 points. Also known as a Punnett square or Mendelian inheritance practice activity.">
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --ink:#F5F2EA;
+    --dim:#9BA3AF;
+    --carrot:#FF8A1E;
+    --leaf:#5FBE4C;
+    --bg:#000000;
+    color-scheme: dark;
+  }
+  *{box-sizing:border-box;}
+  html,body{height:100%;}
+  body{
+    margin:0;
+    background:var(--bg);
+    color:var(--ink);
+    font-family:"Atkinson Hyperlegible", Verdana, "Trebuchet MS", system-ui, sans-serif;
+    font-size:16px;
+    line-height:1.4;
+    overflow:hidden;
+    -webkit-text-size-adjust:100%;
+  }
+  canvas#stage{
+    position:fixed; inset:0; width:100%; height:100%; display:block;
+  }
+  #ui{
+    position:fixed; inset:0;
+    pointer-events:none;
+  }
+  #ui button{pointer-events:auto;}
+
+  #header{
+    position:absolute; top:0; left:0; right:0;
+    padding:calc(14px + env(safe-area-inset-top,0px)) 16px 0;
+    text-align:center;
+  }
+  #score{
+    font-size:clamp(22px,4.4vw,34px);
+    font-weight:700;
+    letter-spacing:.01em;
+  }
+  #score .word{font-weight:400; font-size:.62em; color:var(--dim);}
+  #score.pulse{animation:pop .45s ease-out;}
+  @keyframes pop{0%{transform:scale(1)}40%{transform:scale(1.22)}100%{transform:scale(1)}}
+
+  #trait{
+    margin-top:10px;
+    font-size:clamp(13px,2.6vw,17px);
+    color:var(--dim);
+  }
+  #legend{
+    margin:4px auto 0;
+    max-width:70ch;
+    display:flex; flex-wrap:wrap; justify-content:center;
+    gap:6px 26px;
+    font-size:clamp(13px,2.7vw,18px);
+  }
+  #legend b{font-weight:700; font-size:1.15em;}
+  #prompt{
+    margin:8px auto 0;
+    max-width:56ch;
+    font-size:clamp(12px,2.5vw,16px);
+    color:var(--dim);
+  }
+
+  .choices{
+    position:absolute;
+    top:var(--choicesTop,50%);
+    transform:translateX(-50%);
+    display:none;
+    gap:6px;
+  }
+  .choices.on{display:flex;}
+  #leftChoices{left:33.3333%;}
+  #rightChoices{left:66.6667%;}
+
+  #revealBtn{
+    position:absolute;
+    left:50%;
+    top:var(--choicesTop,50%);
+    transform:translateX(-50%);
+  }
+
+  #bottom{
+    position:absolute; left:0; right:0;
+    bottom:calc(18px + env(safe-area-inset-bottom,0px));
+    text-align:center;
+    padding:0 14px;
+  }
+  #feedback{
+    margin:0 auto 12px;
+    max-width:62ch;
+    font-size:clamp(13px,2.6vw,17px);
+    min-height:1.4em;
+  }
+  #feedback.good{color:var(--leaf);}
+  #feedback.bad{color:var(--carrot);}
+
+  button{
+    font-family:inherit;
+    font-size:clamp(13px,2.7vw,17px);
+    font-weight:700;
+    color:var(--ink);
+    background:#000;
+    border:2px solid var(--ink);
+    border-radius:0;
+    padding:10px 18px;
+    cursor:pointer;
+  }
+  .choices button{
+    padding:8px 10px;
+    min-width:44px;
+    font-size:clamp(13px,3vw,18px);
+  }
+  button:hover{background:#1b1b1b;}
+  button.sel, button.sel:hover{background:var(--ink); color:#000;}
+  button:focus-visible{outline:3px solid var(--carrot); outline-offset:3px;}
+  [hidden]{display:none !important;}
+
+  #win{
+    position:absolute; left:50%; top:46%;
+    transform:translate(-50%,-50%);
+    font-size:clamp(38px,10vw,104px);
+    font-weight:700;
+    color:#B3121F;
+    text-shadow:
+      3px 0 0 #FFFFFF, -3px 0 0 #FFFFFF, 0 3px 0 #FFFFFF, 0 -3px 0 #FFFFFF,
+      2px 2px 0 #FFFFFF, -2px 2px 0 #FFFFFF, 2px -2px 0 #FFFFFF, -2px -2px 0 #FFFFFF;
+    white-space:nowrap;
+    animation:wiggle 1.15s ease-in-out infinite;
+  }
+  @keyframes wiggle{
+    0%,100%{transform:translate(-50%,-50%) rotate(-5deg) scale(1);}
+    50%{transform:translate(-50%,-50%) rotate(5deg) scale(1.07);}
+  }
+  body.garden #trait, body.garden #legend, body.garden #prompt{display:none;}
+  body.garden #score{color:#1B4D2E; text-shadow:2px 0 0 #FFF,-2px 0 0 #FFF,0 2px 0 #FFF,0 -2px 0 #FFF;}
+  body.garden #feedback{color:#1B4D2E; font-weight:700; text-shadow:2px 0 0 #FFF,-2px 0 0 #FFF,0 2px 0 #FFF,0 -2px 0 #FFF;}
+  body.garden button{
+    color:#241703; background:#FFF6E2; border-color:#241703;
+  }
+  body.garden button:hover{background:#FFE9B8;}
+
+  @media (prefers-reduced-motion: reduce){
+    #score.pulse{animation:none;}
+    #win{animation:none;}
+  }
+</style>
+</head>
+<body>
+<canvas id="stage"></canvas>
+
+<div id="ui">
+  <div id="header">
+    <div id="score">0 <span class="word">points</span></div>
+    <div id="trait"></div>
+    <div id="legend"></div>
+    <div id="prompt">Reveal the litter, then work out what each parent is hiding.</div>
+  </div>
+
+  <button id="revealBtn">Reveal the Offspring.</button>
+
+  <div class="choices" id="leftChoices"></div>
+  <div class="choices" id="rightChoices"></div>
+
+  <div id="win" hidden>You did it!</div>
+
+  <div id="bottom">
+    <div id="feedback"></div>
+    <button id="submitBtn" hidden>Submit Parents</button>
+    <button id="nextBtn" hidden>Next Pair</button>
+    <button id="againBtn" hidden>Back to the Burrow</button>
+  </div>
+</div>
+
+<script>
+(function(){
+"use strict";
+const TAU = Math.PI*2;
+const clamp = (v,a,b)=>Math.max(a,Math.min(b,v));
+const rnd = a => a[Math.floor(Math.random()*a.length)];
+let TNOW = 0;
+const STILL = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ---------- canvas ---------- */
+const cvs = document.getElementById('stage');
+const ctx = cvs.getContext('2d');
+let W = 0, H = 0;
+
+function resize(){
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  W = cvs.clientWidth; H = cvs.clientHeight;
+  cvs.width = Math.round(W*dpr); cvs.height = Math.round(H*dpr);
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+}
+window.addEventListener('resize', resize);
+
+/* ---------- traits ---------- */
+const FUR = {
+  black: {fill:'#15161B', line:'#AEB6C2', eye:'#F0F3F8'},
+  white: {fill:'#F2EFE8', line:'#8C94A0', eye:'#17181D'},
+  brown: {fill:'#9C6B3C', line:'#D9B183', eye:'#1B1410'}
+};
+
+const TRAITS = [
+  { name:'Coat color',
+    D:'B', r:'b',
+    dom:'black fur', rec:'white fur',
+    base:{fur:'white', ears:'up', fluff:false},
+    apply:(look,isDom)=>{ look.fur = isDom ? 'black' : 'white'; } },
+  { name:'Ear shape',
+    D:'E', r:'e',
+    dom:'upright ears', rec:'lop ears',
+    base:{fur:'brown', ears:'up', fluff:false},
+    apply:(look,isDom)=>{ look.ears = isDom ? 'up' : 'lop'; } },
+  { name:'Fur length',
+    D:'F', r:'f',
+    dom:'short fur', rec:'long angora fur',
+    base:{fur:'brown', ears:'up', fluff:false},
+    apply:(look,isDom)=>{ look.fluff = !isDom; } }
+];
+
+const PAIR_KINDS = ['het-het','het-rec','dom-rec','rec-rec'];
+const LITTER = 8;
+
+/* ---------- state ---------- */
+const S = {
+  phase:'ready',          // ready | revealed | solved
+  score:0,
+  attempts:0,
+  trait:null,
+  parents:[],             // {geno:'Bb', look:{}}
+  kits:[],                // {look:{}, isDom:true}
+  picked:[null,null],
+  carrots:[]
+};
+
+const el = {
+  header:document.getElementById('header'),
+  score:document.getElementById('score'),
+  trait:document.getElementById('trait'),
+  legend:document.getElementById('legend'),
+  prompt:document.getElementById('prompt'),
+  reveal:document.getElementById('revealBtn'),
+  left:document.getElementById('leftChoices'),
+  right:document.getElementById('rightChoices'),
+  bottom:document.getElementById('bottom'),
+  feedback:document.getElementById('feedback'),
+  submit:document.getElementById('submitBtn'),
+  next:document.getElementById('nextBtn'),
+  again:document.getElementById('againBtn'),
+  win:document.getElementById('win')
+};
+
+const GOAL = 100;
+
+function look(trait, isDom){
+  const l = Object.assign({}, trait.base);
+  trait.apply(l, isDom);
+  l.seed = Math.random()*TAU;
+  l.hatSide = Math.random() < 0.5 ? -1 : 1;
+  return l;
+}
+const isDomGeno = (t,g) => g.indexOf(t.D) !== -1;
+
+function makeRound(){
+  const t = rnd(TRAITS);
+  const kind = rnd(PAIR_KINDS);
+  const DD = t.D+t.D, Dr = t.D+t.r, rr = t.r+t.r;
+  let genos;
+  if(kind === 'het-het') genos = [Dr, Dr];
+  else if(kind === 'het-rec') genos = Math.random()<.5 ? [Dr, rr] : [rr, Dr];
+  else if(kind === 'dom-rec') genos = Math.random()<.5 ? [DD, rr] : [rr, DD];
+  else genos = [rr, rr];
+
+  // sample a litter that actually shows the evidence
+  let kits = [];
+  for(let tries=0; tries<400; tries++){
+    kits = [];
+    for(let i=0;i<LITTER;i++){
+      const a = genos[0][Math.random()<.5?0:1];
+      const b = genos[1][Math.random()<.5?0:1];
+      kits.push(a === t.D || b === t.D);
+    }
+    const anyDom = kits.some(k=>k), anyRec = kits.some(k=>!k);
+    if(kind === 'het-het' || kind === 'het-rec'){ if(anyDom && anyRec) break; }
+    else break;
+  }
+
+  S.trait = t;
+  S.kind = kind;
+  S.parents = genos.map(g => ({geno:g, look:look(t, isDomGeno(t,g))}));
+  S.kits = kits.map(d => ({isDom:d, look:look(t,d)}));
+  S.picked = [null,null];
+  S.attempts = 0;
+  S.phase = 'ready';
+  S.carrots.length = 0;
+  paintUI();
+}
+
+function explain(){
+  const t = S.trait, D = t.D, r = t.r;
+  const recCount = S.kits.filter(k=>!k.isDom).length;
+  if(S.kind === 'het-het')
+    return 'Both parents show '+t.dom+', yet '+recCount+' of the kits show '+t.rec+'. A '+t.rec+' kit is '+r+r+', so it took one '+r+' from each parent. Both parents are '+D+r+'.';
+  if(S.kind === 'het-rec')
+    return 'The '+t.rec+' parent shows the recessive trait, so it is '+r+r+'. The '+t.dom+' parent produced '+recCount+' '+t.rec+' kits, so it carries a hidden '+r+' and is '+D+r+'.';
+  if(S.kind === 'dom-rec')
+    return 'The '+t.rec+' parent is '+r+r+', so every kit gets a '+r+' from it. All '+LITTER+' kits still show '+t.dom+', so the other parent handed out '+D+' every single time: it is '+D+D+'.';
+  return t.rec+' is recessive, so any rabbit showing it must be '+r+r+'. Both parents show '+t.rec+', so both are '+r+r+'.';
+}
+
+/* ---------- UI ---------- */
+function paintUI(){
+  const t = S.trait;
+  el.score.innerHTML = S.score + ' <span class="word">points</span>';
+  el.trait.textContent = t.name;
+  el.legend.innerHTML =
+    '<span><b>'+t.D+'</b> = '+t.dom+' (dominant)</span>' +
+    '<span><b>'+t.r+'</b> = '+t.rec+' (recessive)</span>';
+
+  const opts = [t.D+t.D, t.D+t.r, t.r+t.r];
+  [el.left, el.right].forEach(function(box, side){
+    box.innerHTML = '';
+    opts.forEach(function(g){
+      const b = document.createElement('button');
+      b.textContent = g;
+      b.setAttribute('aria-label','Parent '+(side+1)+' is '+g);
+      b.addEventListener('click', function(){ pick(side, g, box, b); });
+      box.appendChild(b);
+    });
+  });
+
+  document.body.classList.remove('garden');
+  el.win.hidden = true;
+  el.again.hidden = true;
+
+  const revealed = S.phase !== 'ready';
+  el.reveal.hidden = revealed;
+  el.left.classList.toggle('on', revealed);
+  el.right.classList.toggle('on', revealed);
+  el.submit.hidden = true;
+  el.next.hidden = S.phase !== 'solved';
+  el.feedback.textContent = '';
+  el.feedback.className = '';
+  el.prompt.textContent = revealed
+    ? 'Pick a genotype for each parent, then submit.'
+    : 'Reveal the litter, then work out what each parent is hiding.';
+  layout();
+}
+
+function pick(side, geno, box, btn){
+  if(S.phase !== 'revealed') return;
+  S.picked[side] = geno;
+  Array.prototype.forEach.call(box.children, c=>c.classList.remove('sel'));
+  btn.classList.add('sel');
+  el.submit.hidden = !(S.picked[0] && S.picked[1]);
+  layout();
+}
+
+el.reveal.addEventListener('click', function(){
+  S.phase = 'revealed';
+  paintUI();
+});
+
+function setScore(n){
+  S.score = Math.max(0, n);
+  el.score.innerHTML = S.score + ' <span class="word">points</span>';
+  el.score.classList.remove('pulse'); void el.score.offsetWidth; el.score.classList.add('pulse');
+}
+
+function endRound(){
+  S.phase = 'solved';
+  el.submit.hidden = true;
+  el.next.hidden = false;
+  el.left.classList.remove('on'); el.right.classList.remove('on');
+}
+
+el.submit.addEventListener('click', function(){
+  if(S.picked[0] === S.parents[0].geno && S.picked[1] === S.parents[1].geno){
+    setScore(S.score + 10);
+    endRound();
+    el.feedback.className = 'good';
+    el.feedback.textContent = 'Correct. ' + explain();
+    dropCarrots(30);
+    if(S.score >= GOAL) openGarden();
+  } else {
+    S.attempts++;
+    setScore(S.score - 1);
+    if(S.attempts >= 2){
+      endRound();
+      el.feedback.className = 'bad';
+      el.feedback.textContent = 'Off by one point. The parents were ' + S.parents[0].geno + ' and ' + S.parents[1].geno + '. ' + explain();
+    } else {
+      el.feedback.className = 'bad';
+      el.feedback.textContent = 'Off by one point. Count the kits showing ' + S.trait.rec + ' — a recessive kit needs one ' + S.trait.r + ' from each parent. One guess left.';
+    }
+  }
+  layout();
+});
+
+el.next.addEventListener('click', makeRound);
+el.again.addEventListener('click', function(){ setScore(0); makeRound(); });
+
+/* ---------- layout ---------- */
+const L = {};
+function layout(){
+  const headerBottom = el.header.getBoundingClientRect().bottom;
+  const avail = Math.max(140, H - headerBottom);
+  const s = clamp(Math.min(W*0.115, avail*0.20), 34, 118);
+  const labelBlock = 34;
+  const parentY = headerBottom + 10 + labelBlock + 1.5*s;
+
+  L.headerBottom = headerBottom;
+  L.ps = s;
+  L.py = parentY;
+  L.choicesTop = parentY + s + 14;
+  document.documentElement.style.setProperty('--choicesTop', L.choicesTop + 'px');
+
+  const groupH = el.left.classList.contains('on') ? el.left.getBoundingClientRect().height : 0;
+  const bottomTop = el.bottom.getBoundingClientRect().top;
+  L.offTop = L.choicesTop + (groupH || el.reveal.getBoundingClientRect().height) + 22;
+  L.offBottom = Math.max(L.offTop + 60, bottomTop - 12);
+}
+
+/* ---------- drawing ---------- */
+function blob(cx, cy, rx, ry, bumps, amp){
+  ctx.beginPath();
+  const steps = bumps*10;
+  for(let i=0;i<=steps;i++){
+    const a = i/steps*TAU;
+    const k = 1 + amp*Math.sin(a*bumps);
+    const x = cx + Math.cos(a)*rx*k, y = cy + Math.sin(a)*ry*k;
+    if(i) ctx.lineTo(x,y); else ctx.moveTo(x,y);
+  }
+  ctx.closePath();
+}
+function shape(cx,cy,rx,ry,fluff,bumps){
+  if(fluff) blob(cx,cy,rx*1.06,ry*1.06,bumps,0.09);
+  else { ctx.beginPath(); ctx.ellipse(cx,cy,rx,ry,0,0,TAU); }
+}
+
+function hatShape(side, swing, bob, s){
+  const tipx = 0.40*side + swing;
+  const tipy = -0.88 + bob;
+  ctx.lineWidth = 2/s; ctx.lineJoin = 'round';
+
+  ctx.fillStyle = '#CE1B2B'; ctx.strokeStyle = '#6E0C14';
+  ctx.beginPath();
+  ctx.moveTo(-0.26*side, -0.58);
+  ctx.quadraticCurveTo(-0.16*side, -1.02, tipx, tipy);
+  ctx.quadraticCurveTo(0.10*side, -0.74, 0.20*side, -0.62);
+  ctx.closePath();
+  ctx.fill(); ctx.stroke();
+
+  ctx.fillStyle = '#FBF6EE'; ctx.strokeStyle = '#A9A299';
+  ctx.beginPath(); ctx.ellipse(0, -0.615, 0.30, 0.090, 0, 0, TAU);
+  ctx.fill(); ctx.stroke();
+
+  ctx.beginPath(); ctx.arc(tipx, tipy, 0.115, 0, TAU);
+  ctx.fill(); ctx.stroke();
+}
+
+// a hat on its own, once it has been knocked off a rabbit
+function looseHat(x, y, s, rot, side, alpha){
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.translate(x, y); ctx.rotate(rot); ctx.scale(s, s);
+  ctx.translate(0, 0.72);
+  hatShape(side, 0, 0, s);
+  ctx.restore();
+  ctx.globalAlpha = 1;
+}
+
+function bunny(x, y, s, lk){
+  const c = FUR[lk.fur] || FUR.brown;
+  const ph = lk.seed || 0;
+  const M = STILL ? 0.4 : 1;
+  const wag = Math.sin(TNOW*4.6 + ph) * M;
+  ctx.save();
+  ctx.translate(x,y); ctx.scale(s,s);
+  ctx.lineWidth = 2/s; ctx.lineJoin='round';
+  ctx.fillStyle = c.fill; ctx.strokeStyle = c.line;
+
+  // tail
+  ctx.beginPath();
+  ctx.ellipse(0.60 + wag*0.095, 0.55 - Math.abs(wag)*0.045,
+              0.17 + wag*0.022, 0.15 - Math.abs(wag)*0.022, wag*0.55, 0, TAU);
+  ctx.fill(); ctx.stroke();
+
+  // feet
+  ctx.beginPath(); ctx.ellipse(-0.28,0.92,0.19,0.10,0,0,TAU); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.ellipse( 0.28,0.92,0.19,0.10,0,0,TAU); ctx.fill(); ctx.stroke();
+
+  // body
+  shape(0,0.42,0.60,0.50,lk.fluff,9); ctx.fill(); ctx.stroke();
+
+  // ears (behind head), pivoting where they meet the head
+  [-1,1].forEach(function(side){
+    const ep = ph + (side > 0 ? 1.9 : 0);
+    const sway = Math.sin(TNOW*1.9 + ep) * 0.15 * M;
+    const twitch = Math.pow(Math.max(0, Math.sin(TNOW*1.3 + ep)), 8) * 0.34 * M;
+    const lop = lk.ears === 'lop';
+    ctx.save();
+    if(lop){
+      ctx.translate(side*0.26, -0.56);
+      ctx.rotate(-side*(1.05 + sway*0.9 - twitch*0.9));
+    } else {
+      ctx.translate(side*0.20, -0.58);
+      ctx.rotate(side*(0.15 + sway + twitch));
+    }
+    const ey = lop ? 0.38 : -0.42;
+    const er = lop ? 0.38 : 0.44;
+    ctx.beginPath(); ctx.ellipse(0, ey, 0.135, er, 0, 0, TAU); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#E58AA0';
+    ctx.beginPath(); ctx.ellipse(0, ey, 0.062, er*0.68, 0, 0, TAU); ctx.fill();
+    ctx.fillStyle = c.fill;
+    ctx.restore();
+  });
+
+  // head
+  shape(0,-0.34,0.42,0.38,lk.fluff,8); ctx.fill(); ctx.stroke();
+
+  // santa hat, sitting between the ears so ear shape stays readable
+  if(!lk.hatOff){
+    hatShape(lk.hatSide || 1,
+             Math.sin(TNOW*1.9 + ph + 0.9) * 0.055 * M,
+             Math.cos(TNOW*2.4 + ph) * 0.022 * M, s);
+    ctx.fillStyle = c.fill; ctx.strokeStyle = c.line;
+  }
+
+  // eyes
+  ctx.fillStyle = c.eye;
+  ctx.beginPath(); ctx.ellipse(-0.16,-0.38,0.058,0.062,0,0,TAU); ctx.fill();
+  ctx.beginPath(); ctx.ellipse( 0.16,-0.38,0.058,0.062,0,0,TAU); ctx.fill();
+
+  // nose + mouth
+  ctx.fillStyle = '#E58AA0';
+  ctx.beginPath();
+  ctx.moveTo(-0.055,-0.185); ctx.lineTo(0.055,-0.185); ctx.lineTo(0,-0.125); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = c.line; ctx.lineWidth = 1.6/s;
+  ctx.beginPath(); ctx.moveTo(0,-0.125); ctx.lineTo(0,-0.085);
+  ctx.moveTo(0,-0.085); ctx.quadraticCurveTo(-0.07,-0.04,-0.12,-0.075);
+  ctx.moveTo(0,-0.085); ctx.quadraticCurveTo(0.07,-0.04,0.12,-0.075);
+  ctx.stroke();
+
+  // whiskers
+  ctx.globalAlpha = .75;
+  ctx.beginPath();
+  ctx.moveTo(-0.09,-0.17); ctx.lineTo(-0.44,-0.23);
+  ctx.moveTo(-0.09,-0.15); ctx.lineTo(-0.44,-0.08);
+  ctx.moveTo( 0.09,-0.17); ctx.lineTo( 0.44,-0.23);
+  ctx.moveTo( 0.09,-0.15); ctx.lineTo( 0.44,-0.08);
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+
+  ctx.restore();
+}
+
+function carrot(x,y,s,rot){
+  ctx.save();
+  ctx.translate(x,y); ctx.rotate(rot); ctx.scale(s,s);
+  ctx.fillStyle = '#FF8A1E';
+  ctx.beginPath();
+  ctx.moveTo(-0.38,-0.5); ctx.lineTo(0.38,-0.5); ctx.lineTo(0,0.85); ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(0,0,0,.35)'; ctx.lineWidth = 0.07;
+  ctx.beginPath();
+  ctx.moveTo(-0.22,-0.2); ctx.lineTo(-0.04,-0.26);
+  ctx.moveTo( 0.19,-0.05); ctx.lineTo( 0.03,0.02);
+  ctx.moveTo(-0.13,0.25); ctx.lineTo(0.02,0.2);
+  ctx.stroke();
+  ctx.fillStyle = '#5FBE4C';
+  [-0.5,0,0.5].forEach(function(a){
+    ctx.save(); ctx.rotate(a);
+    ctx.beginPath(); ctx.ellipse(0,-0.78,0.11,0.32,0,0,TAU); ctx.fill();
+    ctx.restore();
+  });
+  ctx.restore();
+}
+
+function label(text, x, y, size, color, weight){
+  ctx.fillStyle = color;
+  ctx.font = (weight||400)+' '+size+'px "Atkinson Hyperlegible", Verdana, sans-serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+  ctx.fillText(text, x, y);
+}
+
+function dropCarrots(n){
+  for(let i=0;i<n;i++){
+    S.carrots.push({
+      x: 20 + Math.random()*(W-40),
+      y: -40 - Math.random()*260,
+      vy: 130 + Math.random()*120,
+      vx: (Math.random()-.5)*40,
+      rot: Math.random()*TAU,
+      vr: (Math.random()-.5)*3,
+      s: 20 + Math.random()*20
+    });
+  }
+}
+
+function stepCarrots(dt){
+  for(let i=S.carrots.length-1;i>=0;i--){
+    const c = S.carrots[i];
+    c.vy += 420*dt;
+    c.y += c.vy*dt; c.x += c.vx*dt; c.rot += c.vr*dt;
+    carrot(c.x, c.y, c.s, c.rot);
+    if(c.y > H + 80) S.carrots.splice(i,1);
+  }
+}
+
+/* ---------- snow ---------- */
+const SNOW = [];
+function buildSnow(){
+  SNOW.length = 0;
+  const n = Math.round(clamp(W*H/13000, 40, 150));
+  for(let i=0;i<n;i++) SNOW.push({
+    x:Math.random(), y:Math.random(),
+    r:0.8 + Math.random()*2.2,
+    spd:0.012 + Math.random()*0.030,
+    drift:Math.random()*TAU,
+    a:0.30 + Math.random()*0.45
+  });
+}
+function drawSnow(dt, dark){
+  ctx.fillStyle = dark ? '#FFFFFF' : '#FFFFFF';
+  for(let i=0;i<SNOW.length;i++){
+    const f = SNOW[i];
+    f.y += f.spd*dt;
+    f.drift += dt*0.7;
+    if(f.y > 1.02){ f.y = -0.02; f.x = Math.random(); }
+    const x = (f.x*W) + Math.sin(f.drift)*10;
+    ctx.globalAlpha = dark ? f.a : f.a*0.95;
+    ctx.beginPath(); ctx.arc(x, f.y*H, f.r, 0, TAU); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+
+/* ---------- the garden ---------- */
+const G = {carrots:[], tufts:[], bunnies:[], clouds:[], trees:[], hats:[], presents:[], bits:[], rain:0};
+
+function freshLook(){
+  return {
+    fur: rnd(['brown','white','black']),
+    ears: Math.random()<.45 ? 'lop' : 'up',
+    fluff: Math.random()<.35,
+    seed: Math.random()*TAU,
+    hatSide: Math.random()<.5 ? -1 : 1
+  };
+}
+
+function buildGarden(){
+  G.carrots = []; G.tufts = []; G.bunnies = []; G.clouds = []; G.trees = [];
+  G.hats = []; G.presents = []; G.bits = [];
+  for(let i=0;i<34;i++) G.carrots.push({x:Math.random(), y:0.64+Math.random()*0.33, s:0.022+Math.random()*0.020, rot:(Math.random()-.5)*0.7});
+  for(let i=0;i<34;i++) G.tufts.push({x:Math.random(), y:0.64+Math.random()*0.34, h:0.012+Math.random()*0.016, lean:(Math.random()-.5)*0.5});
+  for(let i=0;i<9;i++) G.trees.push({
+    x:(i+0.5)/9 + (Math.random()-.5)*0.07, y:0.60+Math.random()*0.015,
+    s:0.9+Math.random()*0.7, st:'ok', rot:0, slide:0, v:0, t:0, grow:1
+  });
+  for(let i=0;i<4;i++) G.clouds.push({x:Math.random(), y:0.08+Math.random()*0.22, s:0.6+Math.random()*0.8, spd:0.006+Math.random()*0.012});
+  const furs = ['brown','white','black','brown','white','black'];
+  for(let i=0;i<6;i++){
+    const lk = freshLook(); lk.fur = furs[i];
+    G.bunnies.push({
+      x:Math.random(), y:0.68+ (i%3)*0.09 + Math.random()*0.03,
+      spd:(0.025+Math.random()*0.05)*(Math.random()<.5?-1:1),
+      ph:Math.random()*TAU, look:lk, sc:0.045+Math.random()*0.022,
+      st:'ok', rot:0, t:0, dir:1
+    });
+  }
+  G.rain = 0;
+}
+
+// a replacement hops in from the side the old one left by
+function replaceBunny(b){
+  const fromLeft = Math.random() < 0.5;
+  b.x = fromLeft ? -0.10 : 1.10;
+  b.spd = (0.028 + Math.random()*0.05) * (fromLeft ? 1 : -1);
+  b.y = 0.68 + Math.floor(Math.random()*3)*0.09 + Math.random()*0.03;
+  b.sc = 0.045 + Math.random()*0.022;
+  b.ph = Math.random()*TAU;
+  b.look = freshLook();
+  b.st = 'ok'; b.rot = 0; b.t = 0;
+}
+
+function knockBunny(b, dir, m){
+  if(b.st !== 'ok') return;
+  b.st = 'down'; b.t = 0; b.dir = dir; b.rot = 0;
+  const size = b.sc*m, bx = b.x*W, by = b.y*H;
+  b.look.hatOff = true;
+  G.hats.push({
+    x: bx, y: by - size*0.62,
+    // the rabbit topples one way, the hat flies off the other, clear of the body
+    vx: -dir*(120 + Math.random()*110), vy: -(170 + Math.random()*90),
+    rot: 0, vrot: -dir*(2.5 + Math.random()*3.5),
+    s: size, side: b.look.hatSide || 1,
+    ground: by + size*1.05, sink: -1
+  });
+}
+
+function knockTree(tr){
+  if(tr.st !== 'ok' || tr.grow < 0.35) return;
+  tr.st = 'down'; tr.t = 0; tr.v = 0;
+  tr.dir = Math.random() < 0.5 ? -1 : 1;
+}
+
+function treeH(tr, m){
+  const g = tr.grow >= 1 ? 1 : 1 - Math.pow(1 - tr.grow, 3);
+  return m*0.13*tr.s*g;
+}
+
+// is a standing rabbit or tree within reach of this point?
+function objectNear(x, y, m, R){
+  for(let i=0;i<G.bunnies.length;i++){
+    const b = G.bunnies[i];
+    if(b.st !== 'ok') continue;
+    const size = b.sc*m;
+    if(Math.hypot(b.x*W - x, (b.y*H - size*0.25) - y) < R + size*0.95) return true;
+  }
+  for(let i=0;i<G.trees.length;i++){
+    const tr = G.trees[i];
+    if(tr.st !== 'ok' || tr.grow < 0.35) continue;
+    const h = treeH(tr, m);
+    if(Math.hypot(tr.x*W - x, (tr.y*H - h*0.54) - y) < R + h*0.45) return true;
+  }
+  return false;
+}
+
+const WRAP = [
+  {box:'#C8102E', rib:'#F6DE8A'},
+  {box:'#1F6B3A', rib:'#FBF6EE'},
+  {box:'#E8B33C', rib:'#C8102E'},
+  {box:'#2A5FA8', rib:'#FBF6EE'}
+];
+
+function present(x, y, s, rot, ci){
+  const P = WRAP[ci % WRAP.length];
+  ctx.save();
+  ctx.translate(x,y); ctx.rotate(rot);
+  ctx.fillStyle = P.box; ctx.fillRect(-s/2,-s/2,s,s);
+  ctx.fillStyle = P.rib;
+  ctx.fillRect(-s*0.09,-s/2,s*0.18,s);
+  ctx.fillRect(-s/2,-s*0.09,s,s*0.18);
+  ctx.beginPath(); ctx.ellipse(-s*0.18,-s*0.55,s*0.17,s*0.12,0,0,TAU); ctx.fill();
+  ctx.beginPath(); ctx.ellipse( s*0.18,-s*0.55,s*0.17,s*0.12,0,0,TAU); ctx.fill();
+  ctx.strokeStyle = 'rgba(0,0,0,.30)'; ctx.lineWidth = Math.max(1, s*0.045);
+  ctx.strokeRect(-s/2,-s/2,s,s);
+  ctx.restore();
+}
+
+function burstAt(x, y, m, R){
+  for(let i=0;i<16;i++){
+    const a = Math.random()*TAU, sp = 60 + Math.random()*260;
+    G.bits.push({
+      x:x, y:y, vx:Math.cos(a)*sp, vy:Math.sin(a)*sp - 90,
+      rot:Math.random()*TAU, vrot:(Math.random()-.5)*12,
+      s:m*0.008 + Math.random()*m*0.010,
+      c:rnd(['#C8102E','#1F6B3A','#E8B33C','#FBF6EE']), life:0
+    });
+  }
+  G.bunnies.forEach(function(b){
+    if(b.st !== 'ok') return;
+    const size = b.sc*m, cx = b.x*W, cy = b.y*H - size*0.25;
+    if(Math.hypot(cx - x, cy - y) < R + size*0.95) knockBunny(b, x < cx ? 1 : -1, m);
+  });
+  G.trees.forEach(function(tr){
+    if(tr.st !== 'ok' || tr.grow < 0.35) return;
+    const h = treeH(tr, m), cx = tr.x*W, cy = tr.y*H - h*0.54;
+    if(Math.hypot(cx - x, cy - y) < R + h*0.45) knockTree(tr);
+  });
+}
+
+function launchPresent(tx, ty){
+  const m = Math.min(W,H);
+  const x0 = W/2, y0 = H + m*0.07, T = 0.72, g = 1900;
+  G.presents.push({
+    x:x0, y:y0,
+    vx:(tx - x0)/T,
+    vy:(ty - y0 - 0.5*g*T*T)/T,
+    g:g, t:0, T:T,
+    rot:0, vrot:(Math.random()<.5?-1:1)*(4 + Math.random()*5),
+    s:m*0.048, c:Math.floor(Math.random()*WRAP.length)
+  });
+}
+
+cvs.addEventListener('pointerdown', function(ev){
+  if(S.phase !== 'garden') return;
+  if(G.presents.length >= 10) return;
+  const r = cvs.getBoundingClientRect();
+  launchPresent(ev.clientX - r.left, ev.clientY - r.top);
+});
+
+function openGarden(){
+  S.phase = 'garden';
+  buildGarden();
+  document.body.classList.add('garden');
+  el.win.hidden = false;
+  el.again.hidden = false;
+  el.next.hidden = true;
+  el.submit.hidden = true;
+  el.reveal.hidden = true;
+  el.left.classList.remove('on'); el.right.classList.remove('on');
+  el.feedback.className = '';
+  el.feedback.textContent = 'Ten crosses solved. Click the snow to throw presents.';
+  dropCarrots(45);
+}
+
+function drawTree(tr, m){
+  const h = treeH(tr, m);
+  if(h < 1.5) return;
+  const w = h*0.42;
+  ctx.save();
+  ctx.translate(tr.x*W + tr.slide, tr.y*H);
+  if(tr.rot) ctx.rotate(tr.rot);
+  ctx.fillStyle = '#4A2A14';
+  ctx.fillRect(-w*0.10, -h*0.12, w*0.20, h*0.16);
+  ctx.fillStyle = '#1F6B3A';
+  for(let k=0;k<3;k++){
+    const ty = -h*0.10 - k*h*0.27, tw = w*(1 - k*0.22);
+    ctx.beginPath();
+    ctx.moveTo(-tw,ty); ctx.lineTo(tw,ty); ctx.lineTo(0,ty-h*0.44);
+    ctx.closePath(); ctx.fill();
+  }
+  ctx.fillStyle = '#FBFDFF';
+  for(let k=0;k<3;k++){
+    const ty = -h*0.10 - k*h*0.27, tw = w*(1 - k*0.22);
+    ctx.beginPath();
+    ctx.moveTo(-tw,ty); ctx.lineTo(-tw*0.45,ty);
+    ctx.lineTo(-tw*0.20,ty-h*0.14); ctx.lineTo(-tw*0.62,ty-h*0.10);
+    ctx.closePath(); ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawGarden(t, dt){
+  const m = Math.min(W,H);
+  const horizon = H*0.60;
+
+  ctx.fillStyle = '#8FD2F2'; ctx.fillRect(0,0,W,horizon);
+
+  // sunshine
+  const sx = W*0.82, sy = H*0.14, sr = m*0.065;
+  ctx.fillStyle = '#B9E4F7';
+  ctx.beginPath(); ctx.arc(sx,sy,sr*2.5,0,TAU); ctx.fill();
+  ctx.fillStyle = '#D6EFFA';
+  ctx.beginPath(); ctx.arc(sx,sy,sr*1.75,0,TAU); ctx.fill();
+  ctx.save();
+  ctx.translate(sx,sy); ctx.rotate(t*0.16);
+  ctx.fillStyle = '#FFD84D';
+  for(let i=0;i<14;i++){
+    ctx.save(); ctx.rotate(i/14*TAU);
+    ctx.beginPath();
+    ctx.moveTo(-sr*0.10, sr*1.18); ctx.lineTo(sr*0.10, sr*1.18); ctx.lineTo(0, sr*1.95);
+    ctx.closePath(); ctx.fill();
+    ctx.restore();
+  }
+  ctx.restore();
+  ctx.fillStyle = '#FFCE1F';
+  ctx.beginPath(); ctx.arc(sx,sy,sr,0,TAU); ctx.fill();
+
+  // clouds
+  ctx.fillStyle = 'rgba(255,255,255,.9)';
+  G.clouds.forEach(function(c){
+    let x = ((c.x + t*c.spd) % 1.25 - 0.12) * W;
+    const y = c.y*H, r = m*0.035*c.s;
+    ctx.beginPath();
+    ctx.arc(x,y,r,0,TAU); ctx.arc(x+r*0.9,y+r*0.15,r*0.78,0,TAU); ctx.arc(x-r*0.9,y+r*0.2,r*0.66,0,TAU);
+    ctx.fill();
+  });
+
+  // snowy hills
+  ctx.fillStyle = '#E4F2FA';
+  ctx.beginPath();
+  ctx.moveTo(0,horizon);
+  ctx.quadraticCurveTo(W*0.25, horizon - m*0.12, W*0.52, horizon);
+  ctx.quadraticCurveTo(W*0.78, horizon - m*0.16, W, horizon);
+  ctx.lineTo(W,horizon+4); ctx.lineTo(0,horizon+4); ctx.closePath(); ctx.fill();
+
+  // snow field
+  ctx.fillStyle = '#F2FAFF'; ctx.fillRect(0,horizon,W,H-horizon);
+  ctx.fillStyle = '#DCEDF8';
+  ctx.beginPath();
+  ctx.moveTo(0,H*0.78);
+  ctx.quadraticCurveTo(W*0.3, H*0.74, W*0.62, H*0.80);
+  ctx.quadraticCurveTo(W*0.85, H*0.84, W, H*0.79);
+  ctx.lineTo(W,H); ctx.lineTo(0,H); ctx.closePath(); ctx.fill();
+
+  // evergreens along the hill line
+  G.trees.forEach(function(tr){
+    if(tr.st === 'ok'){
+      if(tr.grow < 1) tr.grow = Math.min(1, tr.grow + dt/3.4);
+    } else {
+      tr.t += dt;
+      tr.rot = tr.dir * (Math.PI/2) * Math.min(1, tr.t/0.50);
+      if(tr.t > 0.70){ tr.v += 320*dt; tr.slide += tr.dir * tr.v * dt; }
+      const gx = tr.x*W + tr.slide;
+      if(gx < -m*0.45 || gx > W + m*0.45){
+        tr.st='ok'; tr.rot=0; tr.slide=0; tr.v=0; tr.t=0; tr.grow=0;
+        tr.s = 0.9 + Math.random()*0.7;
+      }
+    }
+    drawTree(tr, m);
+  });
+
+  ctx.strokeStyle = 'rgba(32,96,54,.55)'; ctx.lineWidth = 2;
+  G.tufts.forEach(function(g){
+    const x = g.x*W, y = g.y*H, h = g.h*m;
+    const sway = Math.sin(t*1.6 + g.x*12)*h*0.18;
+    ctx.beginPath(); ctx.moveTo(x,y);
+    ctx.quadraticCurveTo(x + g.lean*h, y-h*0.6, x + sway + g.lean*h*1.4, y-h);
+    ctx.stroke();
+  });
+
+  G.carrots.forEach(function(c){ carrot(c.x*W, c.y*H, c.s*m, c.rot); });
+
+  // hats that have come off, settling into the snow
+  for(let i=G.hats.length-1;i>=0;i--){
+    const hh = G.hats[i];
+    if(hh.sink < 0){
+      hh.vy += 1600*dt;
+      hh.x += hh.vx*dt; hh.y += hh.vy*dt; hh.rot += hh.vrot*dt;
+      if(hh.y >= hh.ground){
+        hh.y = hh.ground; hh.sink = 0;
+        hh.rot = hh.rot > 0 ? 1.45 : -1.45;
+      }
+    } else {
+      hh.sink += dt/1.5;
+      hh.y += dt*hh.s*0.30;
+      if(hh.sink >= 1){ G.hats.splice(i,1); continue; }
+    }
+    // settled hats sit under the rabbits; airborne ones are drawn over them below
+    if(hh.sink >= 0) looseHat(hh.x, hh.y, hh.s*(1 - hh.sink*0.30), hh.rot, hh.side, 1 - hh.sink);
+  }
+
+  G.bunnies.forEach(function(b){
+    const size = b.sc*m;
+    let y = b.y*H;
+
+    if(b.st === 'ok'){
+      b.x += b.spd*dt;
+      if(b.x > 1.10) b.x = -0.10;
+      if(b.x < -0.10) b.x = 1.10;
+      y -= Math.abs(Math.sin(t*3 + b.ph))*m*0.05;
+    } else if(b.st === 'down'){
+      b.t += dt;
+      b.rot = b.dir * (Math.PI/2) * Math.min(1, b.t/0.40);
+      if(b.t > 1.2){ b.st = 'flee'; b.t = 0; }
+    } else {
+      b.t += dt;
+      b.rot = b.dir * (Math.PI/2) * Math.max(0, 1 - b.t/0.25);
+      if(b.t > 0.22){
+        b.x += b.dir * 0.52 * dt;
+        y -= Math.abs(Math.sin(t*9 + b.ph))*m*0.055;
+      }
+      if(b.x < -0.18 || b.x > 1.18){ replaceBunny(b); return; }
+    }
+
+    ctx.save();
+    if(b.rot){
+      const px = b.x*W, py = y + size;
+      ctx.translate(px, py); ctx.rotate(b.rot); ctx.translate(-px, -py);
+    }
+    bunny(b.x*W, y, size, b.look);
+    ctx.restore();
+  });
+
+  // a hat still in the air passes in front of the rabbits
+  for(let i=0;i<G.hats.length;i++){
+    const hh = G.hats[i];
+    if(hh.sink < 0) looseHat(hh.x, hh.y, hh.s, hh.rot, hh.side, 1);
+  }
+
+  // presents in flight
+  for(let i=G.presents.length-1;i>=0;i--){
+    const p = G.presents[i];
+    p.t += dt; p.vy += p.g*dt;
+    p.x += p.vx*dt; p.y += p.vy*dt; p.rot += p.vrot*dt;
+    let spent = false;
+    if(objectNear(p.x, p.y, m, p.s*0.45)){ burstAt(p.x, p.y, m, p.s*0.60); spent = true; }
+    else if(p.t >= p.T){ burstAt(p.x, p.y, m, m*0.055); spent = true; }
+    else if(p.y > H + m*0.25){ spent = true; }
+    if(spent) G.presents.splice(i,1);
+    else present(p.x, p.y, p.s, p.rot, p.c);
+  }
+
+  // ribbon and paper from a burst
+  for(let i=G.bits.length-1;i>=0;i--){
+    const bt = G.bits[i];
+    bt.life += dt;
+    if(bt.life > 0.95){ G.bits.splice(i,1); continue; }
+    bt.vy += 900*dt;
+    bt.x += bt.vx*dt; bt.y += bt.vy*dt; bt.rot += bt.vrot*dt;
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, 1 - bt.life/0.95);
+    ctx.translate(bt.x, bt.y); ctx.rotate(bt.rot);
+    ctx.fillStyle = bt.c;
+    ctx.fillRect(-bt.s/2, -bt.s/2, bt.s, bt.s*0.7);
+    ctx.restore();
+  }
+  ctx.globalAlpha = 1;
+
+  // a steady drizzle of carrots over the garden
+  G.rain += dt;
+  if(G.rain > 1.1 && S.carrots.length < 70){ G.rain = 0; dropCarrots(8); }
+}
+
+/* ---------- frame ---------- */
+let last = performance.now();
+function frame(now){
+  const dt = Math.min((now-last)/1000, 0.05); last = now;
+  TNOW = now/1000;
+  ctx.clearRect(0,0,W,H);
+
+  if(S.phase === 'garden'){
+    drawGarden(now/1000, dt);
+    drawSnow(dt, false);
+    stepCarrots(dt);
+    requestAnimationFrame(frame);
+    return;
+  }
+
+  drawSnow(dt, true);
+  layout();
+
+  const t = S.trait;
+  const s = L.ps;
+  const xs = [W/3, 2*W/3];
+
+  for(let i=0;i<2;i++){
+    const p = S.parents[i];
+    const topY = L.py - 1.5*s;
+    label('Parent '+(i+1), xs[i], topY - 20, Math.round(clamp(s*0.26,11,17)), '#F5F2EA', 700);
+    const phen = isDomGeno(t,p.geno) ? t.dom : t.rec;
+    label(S.phase === 'ready' || S.phase === 'revealed' ? phen : phen + ' \u2014 ' + p.geno,
+          xs[i], topY - 4, Math.round(clamp(s*0.23,10,15)), '#9BA3AF', 400);
+    bunny(xs[i], L.py, s, p.look);
+  }
+
+  if(S.phase !== 'ready'){
+    const cols = W < 720 ? 4 : 8;
+    const rows = Math.ceil(LITTER/cols);
+    const areaH = Math.max(50, L.offBottom - L.offTop - 24);
+    const cellW = (W*0.92)/cols;
+    const cellH = areaH/rows;
+    const ks = clamp(Math.min(cellW/2.3, cellH/2.9), 14, 64);
+    for(let i=0;i<S.kits.length;i++){
+      const c = i % cols, r = Math.floor(i/cols);
+      const x = W/2 + (c - (cols-1)/2)*cellW;
+      const rowTop = L.offTop + r*cellH;
+      const y = rowTop + (cellH - 2.5*ks)/2 + 1.5*ks;
+      bunny(x, y, ks, S.kits[i].look);
+    }
+    const domN = S.kits.filter(k=>k.isDom).length;
+    label(LITTER+' offspring: '+domN+' '+t.dom+', '+(LITTER-domN)+' '+t.rec,
+          W/2, L.offBottom - 4, Math.round(clamp(W*0.026,12,17)), '#9BA3AF', 400);
+  }
+
+  stepCarrots(dt);
+
+  requestAnimationFrame(frame);
+}
+
+/* ---------- go ---------- */
+resize();
+buildSnow();
+makeRound();
+requestAnimationFrame(frame);
+if(document.fonts && document.fonts.ready) document.fonts.ready.then(layout);
+})();
+</script>
+</body>
+</html>
